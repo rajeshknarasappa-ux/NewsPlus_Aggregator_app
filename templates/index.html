@@ -34,6 +34,7 @@
 
   <!-- Main Content -->
   <main class="container main-content">
+    <div id="feedView">
     <!-- Hero / Search & Controls -->
     <section class="controls-panel">
       <div class="section-heading-row">
@@ -90,6 +91,48 @@
       <p id="emptyMessage">Try a different keyword or category.</p>
       <button id="emptyActionBtn" class="btn-primary hidden">Select Interests</button>
     </section>
+    </div>
+
+    <!-- In-Page Article Details View -->
+    <article id="articleDetailSection" class="article-detail hidden" aria-live="polite">
+      <div class="detail-topbar">
+        <button id="backToNewsBtn" class="btn-outline">&larr; Back to News</button>
+        <button id="detailSaveBtn" class="save-btn">Save Article</button>
+      </div>
+
+      <div id="detailLoading" class="loading-state hidden">
+        <div class="spinner" aria-hidden="true"></div>
+        <p>Loading full article...</p>
+      </div>
+
+      <div id="detailContentWrap">
+        <div class="detail-meta-top">
+          <span id="detailCategory" class="card-category"></span>
+          <span id="detailSource" class="detail-source"></span>
+          <span class="detail-dot">&bull;</span>
+          <span id="detailDate" class="detail-date"></span>
+        </div>
+
+        <h1 id="detailTitle" class="detail-title"></h1>
+
+        <img
+          id="detailImage"
+          class="detail-image"
+          src="{{ url_for('static', filename='images/fallback.jpg') }}"
+          alt="Article image"
+        />
+
+        <div id="detailNotice" class="detail-notice hidden">
+          Full article content is unavailable from the publisher. Showing the available summary below.
+        </div>
+
+        <div id="detailBody" class="detail-body"></div>
+
+        <div class="detail-footer">
+          <button id="backToNewsBottomBtn" class="btn-primary">&larr; Back to News</button>
+        </div>
+      </div>
+    </article>
   </main>
 
   <!-- Select Interests Modal -->

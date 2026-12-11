@@ -31,6 +31,16 @@ const interestsModal = document.getElementById("interestsModal");
 const interestsForm = document.getElementById("interestsForm");
 const openInterestsBtn = document.getElementById("openInterestsBtn");
 
+const feedView = document.getElementById("feedView");
+const articleDetailSection = document.getElementById("articleDetailSection");
+const detailLoading = document.getElementById("detailLoading");
+const detailContentWrap = document.getElementById("detailContentWrap");
+const detailSaveBtn = document.getElementById("detailSaveBtn");
+const detailNotice = document.getElementById("detailNotice");
+const detailBody = document.getElementById("detailBody");
+const backToNewsBtn = document.getElementById("backToNewsBtn");
+const backToNewsBottomBtn = document.getElementById("backToNewsBottomBtn");
+
 const articleModal = document.getElementById("articleModal");
 const modalSaveBtn = document.getElementById("modalSaveBtn");
 const modalOriginalLink = document.getElementById("modalOriginalLink");
@@ -179,7 +189,6 @@ function renderArticles(articles, needsInterests) {
     card.className = "news-card";
 
     const imageUrl = getArticleImageUrl(article);
-    const readMoreHref = article.url ? escapeHtml(article.url) : "#";
     card.innerHTML = `
       <img class="card-image" src="${escapeHtml(imageUrl)}" alt="${escapeHtml(article.title)}" loading="lazy" />
       <div class="card-body">
@@ -191,11 +200,7 @@ function renderArticles(articles, needsInterests) {
         <h2 class="card-title">${escapeHtml(article.title)}</h2>
         <p class="card-desc">${escapeHtml(article.description)}</p>
         <div class="card-footer">
-          ${
-            article.url
-              ? `<a class="btn-link" href="${readMoreHref}" target="_blank" rel="noopener noreferrer">Read More &rarr;</a>`
-              : `<button class="btn-link read-more-btn" data-id="${article.id}">Read More &rarr;</button>`
-          }
+          <button class="btn-link read-more-btn" data-id="${article.id}">Read More &rarr;</button>
           <button class="save-btn ${article.is_saved ? "saved" : ""}" data-id="${article.id}" data-saved="${article.is_saved}">
             ${article.is_saved ? "Saved" : "Save"}
           </button>
@@ -206,10 +211,7 @@ function renderArticles(articles, needsInterests) {
     applyImageFallback(card.querySelector(".card-image"));
     card.querySelector(".card-image").addEventListener("click", () => openArticleModal(article.id));
     card.querySelector(".card-title").addEventListener("click", () => openArticleModal(article.id));
-    const fallbackBtn = card.querySelector(".read-more-btn");
-    if (fallbackBtn) {
-      fallbackBtn.addEventListener("click", () => openArticleModal(article.id));
-    }
+    card.querySelector(".read-more-btn").addEventListener("click", () => openArticleModal(article.id));
     card.querySelector(".save-btn").addEventListener("click", (e) => {
       const btn = e.currentTarget;
       const isSaved = btn.dataset.saved === "true";
@@ -259,50 +261,86 @@ async function toggleSaveArticle(articleId, currentlySaved) {
 }
 
 async function openArticleModal(articleId) {
-  const res = await fetch(`/api/articles/${articleId}`);
-  if (!res.ok) return;
-  const article = await res.json();
-  state.currentArticle = article;
+  feedView.classList.add("hidden");
+  articleDetailSection.classList.remove("hidden");
+  detailLoading.classList.remove("hidden");
+  detailContentWrap.classList.add("hidden");
+  window.scrollTo({ top: 0, behavior: "smooth" });
 
-  document.getElementById("modalCategory").textContent = article.category;
-  const modalImg = document.getElementById("modalImage");
-  modalImg.dataset.fallbackApplied = "false";
-  modalImg.src = getArticleImageUrl(article);
-  modalImg.alt = article.title;
-  document.getElementById("articleModalTitle").textContent = article.title;
-  document.getElementById("modalSource").textContent = article.source;
-  document.getElementById("modalDate").textContent = article.published_at;
-  document.getElementById("modalContent").textContent = article.content;
+  try {
+    const res = await fetch(`/api/articles/${articleId}`);
+    if (!res.ok) throw new Error("Failed to load article.");
+    const article = await res.json();
+    state.currentArticle = article;
 
-  if (article.url) {
-    modalOriginalLink.href = article.url;
-    modalOriginalLink.classList.remove("hidden");
-  } else {
-    modalOriginalLink.classList.add("hidden");
+    document.getElementById("detailCategory").textContent = article.category;
+    document.getElementById("detailSource").textContent = article.source;
+    document.getElementById("detailDate").textContent = article.published_at;
+    document.getElementById("detailTitle").textContent = article.title;
+
+    const detailImg = document.getElementById("detailImage");
+    detailImg.dataset.fallbackApplied = "false";
+    detailImg.src = getArticleImageUrl(article);
+    detailImg.alt = article.title;
+
+    const text = (article.content || article.description || "").trim();
+    const paragraphs = text ? text.split(/\n\s*\n/) : [];
+    detailBody.innerHTML = "";
+    if (paragraphs.length > 0) {
+      paragraphs.forEach((p) => {
+        const pEl = document.createElement("p");
+        pEl.textContent = p.trim();
+        detailBody.appendChild(pEl);
+      });
+    } else {
+      const pEl = document.createElement("p");
+      pEl.textContent = article.description || "No content available for this article.";
+      detailBody.appendChild(pEl);
+    }
+
+    detailNotice.classList.toggle("hidden", Boolean(article.full_content_available));
+    updateModalSaveButton();
+    detailContentWrap.classList.remove("hidden");
+  } catch (err) {
+    closeArticleDetail();
+    showToast("Could not load article details.");
+  } finally {
+    detailLoading.classList.add("hidden");
   }
+}
 
-  updateModalSaveButton();
-  articleModal.classList.remove("hidden");
+function closeArticleDetail() {
+  articleDetailSection.classList.add("hidden");
+  feedView.classList.remove("hidden");
 }
 
 function updateModalSaveButton() {
   if (!state.currentArticle) return;
-  if (state.currentArticle.is_saved) {
-    modalSaveBtn.textContent = "Saved (Remove)";
-  } else {
-    modalSaveBtn.textContent = "Save Article";
+  const isSaved = state.currentArticle.is_saved;
+  detailSaveBtn.textContent = isSaved ? "Saved" : "Save Article";
+  detailSaveBtn.classList.toggle("saved", isSaved);
+  if (modalSaveBtn) {
+    modalSaveBtn.textContent = isSaved ? "Saved (Remove)" : "Save Article";
   }
 }
 
 // Event Listeners
 document.querySelectorAll(".nav-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
+    closeArticleDetail();
     document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     state.view = btn.dataset.view;
     navLinks.classList.remove("open");
     loadArticles();
   });
+});
+
+backToNewsBtn.addEventListener("click", closeArticleDetail);
+backToNewsBottomBtn.addEventListener("click", closeArticleDetail);
+detailSaveBtn.addEventListener("click", () => {
+  if (!state.currentArticle) return;
+  toggleSaveArticle(state.currentArticle.id, state.currentArticle.is_saved);
 });
 
 document.getElementById("brandLink").addEventListener("click", (e) => {
@@ -390,6 +428,7 @@ retryBtn.addEventListener("click", () => refreshNews(true));
 // Initialize app on page load
 async function init() {
   applyImageFallback(document.getElementById("modalImage"));
+  applyImageFallback(document.getElementById("detailImage"));
   await loadInterests();
   await updateSavedCount();
   await refreshNews(false);

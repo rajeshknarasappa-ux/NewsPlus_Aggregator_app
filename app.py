@@ -349,9 +349,42 @@ def get_articles():
     return jsonify({"articles": articles, "needs_interests": False})
 
 
+def fetch_full_article_text(url):
+    """Best-effort extraction of full article paragraphs from the source webpage."""
+    if not url:
+        return ""
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
+        )
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            page_html = resp.read().decode("utf-8", errors="ignore")
+
+        article_match = re.search(
+            r"<article\b[^>]*>(.*?)</article>", page_html, re.DOTALL | re.IGNORECASE
+        )
+        chunk = article_match.group(1) if article_match else page_html
+        raw_paras = re.findall(r"<p\b[^>]*>(.*?)</p>", chunk, re.DOTALL | re.IGNORECASE)
+
+        paragraphs = []
+        seen = set()
+        for raw_p in raw_paras:
+            text = clean_html(raw_p)
+            if len(text) > 35 and text not in seen:
+                seen.add(text)
+                paragraphs.append(text)
+            if len(paragraphs) >= 25:
+                break
+
+        return "\n\n".join(paragraphs)
+    except Exception:
+        return ""
+
+
 @app.route("/api/articles/<int:article_id>", methods=["GET"])
 def get_article_detail(article_id):
-    """Return full details for a single article."""
+    """Return full details for a single article, fetching full text if needed."""
     conn = get_db_connection()
     row = conn.execute(
         """
@@ -364,13 +397,36 @@ def get_article_detail(article_id):
         """,
         (article_id,),
     ).fetchone()
-    conn.close()
 
     if row is None:
+        conn.close()
         return jsonify({"error": "Article not found"}), 404
 
     article = dict(row)
     article["is_saved"] = bool(article["is_saved"])
+
+    content = (article.get("content") or "").strip()
+    description = (article.get("description") or "").strip()
+
+    # Fetch and cache full article text if we only have the RSS summary
+    if article.get("url") and (not content or content == description):
+        extracted = fetch_full_article_text(article["url"])
+        if extracted and len(extracted) > len(description) + 40:
+            content = extracted
+            article["content"] = content
+            conn.execute(
+                "UPDATE articles SET content = ? WHERE id = ?",
+                (content, article_id),
+            )
+            conn.commit()
+
+    conn.close()
+
+    has_full = bool(content and content != description and len(content) > len(description) + 20)
+    article["full_content_available"] = has_full
+    if not content:
+        article["content"] = description
+
     return jsonify(article)
 
 
